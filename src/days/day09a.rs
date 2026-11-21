@@ -38,7 +38,7 @@ pub fn get_result(input: &[u8]) -> Number {
     let mut largest_area = 0;
     for i in red_tiles.len().saturating_sub(NUM_TOP_PAIRS)..red_tiles.len() - 1 {
         let pos1 = red_tiles[i];
-        for &pos2 in red_tiles.iter().skip(i+1) {
+        for &pos2 in red_tiles.iter().skip(i + 1) {
             let area = area(pos1, pos2);
             #[cfg(debug_assertions)]
             println!("area {} for {:?} - {:?}", area, pos1, pos2);
