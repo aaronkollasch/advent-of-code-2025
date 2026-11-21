@@ -100,10 +100,10 @@ impl Parsed for i8 {
     }
 }
 
-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
 pub struct BitVec<T> {
-    vec: T,
-    size: usize,
+    pub vec: T,
+    pub size: usize,
 }
 
 impl<T> BitVec<T>
@@ -125,6 +125,13 @@ where
             vec: T::zero(),
             size,
         }
+    }
+
+    pub fn from_int(vec: T, size: usize) -> Self {
+        if size > size_of::<T>() * 8 {
+            panic!("too many bits for BitVec: {}", size);
+        }
+        Self { vec, size }
     }
 
     #[inline]
@@ -175,9 +182,31 @@ where
             formatter,
             "BitVec({})",
             format!("{:064b}", self.vec.reverse_bits())
+                .split_at(64 - size_of::<T>() * 8)
+                .1
                 .split_at(self.size)
-                .0
+                .0,
         )
+    }
+}
+
+impl<T> fmt::Debug for BitVec<T>
+where
+    T: PrimInt + Binary,
+{
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter
+            .debug_struct("BitVec")
+            .field(
+                "vec",
+                &format!("{:064b}", self.vec.reverse_bits())
+                    .split_at(64 - size_of::<T>() * 8)
+                    .1
+                    .split_at(self.size)
+                    .0,
+            )
+            .field("size", &self.size)
+            .finish()
     }
 }
 
