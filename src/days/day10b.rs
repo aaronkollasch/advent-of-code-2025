@@ -1,15 +1,14 @@
-use good_lp::{
-    Expression, ProblemVariables, Solution, SolverModel, Variable, constraint, scip,
-    solvers::scip::ScipHeuristics, variable,
-};
 use itertools::Itertools;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
-use crate::common::{BitVec, parse};
+use crate::common::{BitVec, parse, parse_u8};
 
-type Button = BitVec<u16>;
 type Count = u16;
+type Button = BitVec<Count>;
 type State = Vec<Count>;
+
+const MAX_NUM_BUTTONS: u32 = 13;
+type CombTable = [Count; 2usize.pow(MAX_NUM_BUTTONS) + 1];
 
 /*
  * for machine i, we can collect the set of buttons that together must be pressed at least n times
@@ -30,39 +29,67 @@ type State = Vec<Count>;
  * push states to the heap, adding 1 to each p_i and updating j, excluding any that are out of bounds (any j < 0)
  */
 
-fn compute_optimum(target: State, buttons: Vec<Button>) -> usize {
-    let mut problem = ProblemVariables::new();
-    // p: presses for each button i
-    let p: Vec<Variable> = problem.add_vector(variable().integer().min(0), buttons.len());
-    // minimize total button presses
-    let objective: Expression = p.iter().sum();
-    let mut model = problem
-        .minimise(&objective)
-        .using(scip)
-        .set_heuristics(ScipHeuristics::Fast);
-    for (i_machine, &machine_count) in target.iter().enumerate() {
-        model = model.with(constraint!(
-            p.iter()
-                .enumerate()
-                .filter_map(|(i_button, v)| {
-                    if buttons[i_button].get_bit(i_machine as u16) > 0 {
-                        Some(v)
-                    } else {
-                        None
-                    }
-                })
-                .sum::<Expression>()
-                == machine_count
-        ));
+#[inline]
+fn create_comb_table(buttons: &Vec<Button>) -> CombTable {
+    let mut result = [0; _];
+    let num_buttons = buttons.len();
+    for comb_depth in 1..=num_buttons {
+        for comb in buttons.iter().enumerate().combinations(comb_depth) {
+            let mut comb_result = 0;
+            let mut presses = Button::new(num_buttons);
+            comb.iter().for_each(|&(i, b)| {
+                comb_result ^= b.vec;
+                presses.set_bit(i as Count);
+            });
+            result[presses.vec as usize] = comb_result;
+        }
     }
-    let solution = model.solve().unwrap();
-    let presses = solution.eval(&objective);
-    #[cfg(debug_assertions)]
-    println!(
-        "target: {:?}, buttons: {:?}, presses: {}",
-        target, buttons, presses
-    );
-    presses.round() as usize
+    result
+}
+
+#[inline]
+fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_table: &CombTable) -> usize {
+    if target.iter().sum::<Count>() == 0 {
+        return 0;
+    }
+    let num_buttons = buttons.len();
+    let target_bin = target
+        .iter()
+        .rev()
+        .fold(0, |acc, num| (acc << 1) | (num % 2));
+    comb_table
+        .iter()
+        .take(2usize.pow(num_buttons as u32))
+        .enumerate()
+        .filter_map(|(i, c)| {
+            if *c != target_bin {
+                return None;
+            }
+            let presses = i as Count;
+            let presses = Button::from_int(presses, num_buttons);
+            let mut new_target = target.clone();
+            for i_button in presses.iter_set() {
+                for i_light in buttons[i_button as usize].iter_set() {
+                    if new_target[i_light as usize] > 0 {
+                        new_target[i_light as usize] -= 1;
+                    } else {
+                        return None;
+                    }
+                }
+            }
+            new_target.iter_mut().for_each(|c| *c /= 2);
+            Some(
+                presses.vec.count_ones() as usize
+                    + 2 * recursive_unit(&new_target, buttons, comb_table),
+            )
+        })
+        .min()
+        .unwrap_or(1_000_000)
+}
+
+fn compute_optimum(target: State, buttons: Vec<Button>) -> usize {
+    let comb_table = create_comb_table(&buttons);
+    recursive_unit(&target, &buttons, &comb_table)
 }
 
 pub fn get_result(input: &[u8]) -> usize {
@@ -82,11 +109,10 @@ pub fn get_result(input: &[u8]) -> usize {
                 buttons
                     .iter()
                     .map(|&b| {
-                        let mut button: Button = BitVec::new(n_buttons);
-                        b[1..b.len() - 1]
+                        let button: Count = b[1..b.len() - 1]
                             .split(|&c| c == b',')
-                            .for_each(|num| button.set_bit(parse(num)));
-                        button
+                            .fold(0, |acc, num| acc | (1 << parse_u8(num)));
+                        BitVec::from_int(button, n_buttons)
                     })
                     .collect()
             };
