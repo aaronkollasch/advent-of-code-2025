@@ -12,6 +12,9 @@ test DAY:
 test-all:
     cargo +nightly test --lib
 
+clippy:
+    cargo +nightly clippy
+
 watch:
     bacon test
 
