@@ -32,7 +32,7 @@ type CombHashMap = HashMap<Count, State, BuildHasherDefault<NoHashHasher<Count>>
  */
 
 #[inline]
-fn create_comb_map(buttons: &Vec<Button>) -> CombHashMap {
+fn create_comb_map(buttons: &[Button]) -> CombHashMap {
     let num_buttons = buttons.len();
     let mut result: CombHashMap = HashMap::with_capacity_and_hasher(
         2usize.pow(num_buttons as u32),
