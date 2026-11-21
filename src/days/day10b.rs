@@ -1,4 +1,7 @@
+use std::{collections::HashMap, hash::BuildHasherDefault};
+
 use itertools::Itertools;
+use nohash::NoHashHasher;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 use crate::common::{BitVec, parse, parse_u8};
@@ -7,8 +10,7 @@ type Count = u16;
 type Button = BitVec<Count>;
 type State = Vec<Count>;
 
-const MAX_NUM_BUTTONS: u32 = 13;
-type CombTable = [Count; 2usize.pow(MAX_NUM_BUTTONS) + 1];
+type CombHashMap = HashMap<Count, State, BuildHasherDefault<NoHashHasher<Count>>>;
 
 /*
  * for machine i, we can collect the set of buttons that together must be pressed at least n times
@@ -30,9 +32,15 @@ type CombTable = [Count; 2usize.pow(MAX_NUM_BUTTONS) + 1];
  */
 
 #[inline]
-fn create_comb_table(buttons: &Vec<Button>) -> CombTable {
-    let mut result = [0; _];
+fn create_comb_map(buttons: &Vec<Button>) -> CombHashMap {
     let num_buttons = buttons.len();
+    let mut result: CombHashMap = HashMap::with_capacity_and_hasher(
+        2usize.pow(num_buttons as u32),
+        BuildHasherDefault::default(),
+    );
+    let mut c = State::with_capacity(4);
+    c.push(0);
+    result.insert(0, c);
     for comb_depth in 1..=num_buttons {
         for comb in buttons.iter().enumerate().combinations(comb_depth) {
             let mut comb_result = 0;
@@ -41,14 +49,20 @@ fn create_comb_table(buttons: &Vec<Button>) -> CombTable {
                 comb_result ^= b.vec;
                 presses.set_bit(i as Count);
             });
-            result[presses.vec as usize] = comb_result;
+            if let Some(c) = result.get_mut(&comb_result) {
+                c.push(presses.vec);
+            } else {
+                let mut c = State::with_capacity(4);
+                c.push(presses.vec);
+                result.insert(comb_result, c);
+            }
         }
     }
     result
 }
 
 #[inline]
-fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_table: &CombTable) -> usize {
+fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_map: &CombHashMap) -> usize {
     if target.iter().sum::<Count>() == 0 {
         return 0;
     }
@@ -57,39 +71,45 @@ fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_table: &CombTable)
         .iter()
         .rev()
         .fold(0, |acc, num| (acc << 1) | (num % 2));
-    comb_table
-        .iter()
-        .take(2usize.pow(num_buttons as u32))
-        .enumerate()
-        .filter_map(|(i, c)| {
-            if *c != target_bin {
-                return None;
-            }
-            let presses = i as Count;
-            let presses = Button::from_int(presses, num_buttons);
-            let mut new_target = target.clone();
-            for i_button in presses.iter_set() {
-                for i_light in buttons[i_button as usize].iter_set() {
-                    if new_target[i_light as usize] > 0 {
-                        new_target[i_light as usize] -= 1;
-                    } else {
-                        return None;
+    #[cfg(debug_assertions)]
+    println!("{}", target_bin);
+    if let Some(matching_presses) = comb_map.get(&target_bin) {
+        matching_presses
+            .iter()
+            .map(|&presses| {
+                let presses = Button::from_int(presses, num_buttons);
+                let mut new_target = target.clone();
+                for i_button in presses.iter_set() {
+                    for i_light in buttons[i_button as usize].iter_set() {
+                        if new_target[i_light as usize] > 0 {
+                            new_target[i_light as usize] -= 1;
+                        } else {
+                            return 1_000_000;
+                        }
                     }
                 }
-            }
-            new_target.iter_mut().for_each(|c| *c /= 2);
-            Some(
+                new_target.iter_mut().for_each(|c| *c /= 2);
+                let recursive_result = recursive_unit(&new_target, buttons, comb_map);
+                #[cfg(debug_assertions)]
+                println!("{} {:?} -> {:?} -> {}", presses, target, new_target, recursive_result);
                 presses.vec.count_ones() as usize
-                    + 2 * recursive_unit(&new_target, buttons, comb_table),
-            )
-        })
-        .min()
-        .unwrap_or(1_000_000)
+                    + 2 * recursive_result
+            })
+            .min()
+            .unwrap_or(1_000_000)
+    } else {
+        1_000_000
+    }
 }
 
 fn compute_optimum(target: State, buttons: Vec<Button>) -> usize {
-    let comb_table = create_comb_table(&buttons);
-    recursive_unit(&target, &buttons, &comb_table)
+    let comb_map = create_comb_map(&buttons);
+    #[cfg(debug_assertions)]
+    println!("{:?}", comb_map);
+    let result = recursive_unit(&target, &buttons, &comb_map);
+    #[cfg(debug_assertions)]
+    println!("RESULT: {}", result);
+    result
 }
 
 pub fn get_result(input: &[u8]) -> usize {
