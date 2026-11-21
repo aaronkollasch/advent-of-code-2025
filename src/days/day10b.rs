@@ -1,5 +1,6 @@
 use std::{collections::HashMap, hash::BuildHasherDefault};
 
+use hashbrown::HashMap as HashBrownHashMap;
 use itertools::Itertools;
 use nohash::NoHashHasher;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
@@ -11,6 +12,7 @@ type Button = BitVec<Count>;
 type State = Vec<Count>;
 
 type CombHashMap = HashMap<Count, State, BuildHasherDefault<NoHashHasher<Count>>>;
+type ResultCache = HashBrownHashMap<State, usize>;
 
 /*
  * for machine i, we can collect the set of buttons that together must be pressed at least n times
@@ -62,7 +64,12 @@ fn create_comb_map(buttons: &[Button]) -> CombHashMap {
 }
 
 #[inline]
-fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_map: &CombHashMap) -> usize {
+fn recursive_unit(
+    target: &State,
+    buttons: &Vec<Button>,
+    comb_map: &CombHashMap,
+    result_cache: &mut ResultCache,
+) -> usize {
     if target.iter().sum::<Count>() == 0 {
         return 0;
     }
@@ -89,11 +96,24 @@ fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_map: &CombHashMap)
                     }
                 }
                 new_target.iter_mut().for_each(|c| *c /= 2);
-                let recursive_result = recursive_unit(&new_target, buttons, comb_map);
+                let recursive_result = match result_cache.get(&new_target) {
+                    Some(r) => {
+                        #[cfg(debug_assertions)]
+                        println!("cache hit! {:?}", new_target);
+                        *r
+                    }
+                    None => {
+                        let r = recursive_unit(&new_target, buttons, comb_map, result_cache);
+                        result_cache.insert(new_target.clone(), r);
+                        r
+                    }
+                };
                 #[cfg(debug_assertions)]
-                println!("{} {:?} -> {:?} -> {}", presses, target, new_target, recursive_result);
-                presses.vec.count_ones() as usize
-                    + 2 * recursive_result
+                println!(
+                    "{} {:?} -> {:?} -> {}",
+                    presses, target, new_target, recursive_result
+                );
+                presses.vec.count_ones() as usize + 2 * recursive_result
             })
             .min()
             .unwrap_or(1_000_000)
@@ -104,9 +124,10 @@ fn recursive_unit(target: &State, buttons: &Vec<Button>, comb_map: &CombHashMap)
 
 fn compute_optimum(target: State, buttons: Vec<Button>) -> usize {
     let comb_map = create_comb_map(&buttons);
+    let mut result_cache = ResultCache::with_capacity(64);
     #[cfg(debug_assertions)]
     println!("{:?}", comb_map);
-    let result = recursive_unit(&target, &buttons, &comb_map);
+    let result = recursive_unit(&target, &buttons, &comb_map, &mut result_cache);
     #[cfg(debug_assertions)]
     println!("RESULT: {}", result);
     result
