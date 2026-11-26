@@ -1,9 +1,10 @@
 use std::fmt;
 use std::iter::zip;
+use std::{collections::HashSet, hash::BuildHasherDefault};
 
 use crate::common::parse;
-use hashbrown::HashSet;
 use itertools::Itertools;
+use nohash::NoHashHasher;
 use num::Integer;
 
 type Present = [[u8; 3]; 3];
@@ -43,11 +44,13 @@ struct Region {
     num_presents: [u8; NUM_PRESENTS],
 }
 
+type EdgeHashSet = HashSet<u16, BuildHasherDefault<NoHashHasher<u16>>>;
+
 struct Map {
     width: u8,
     length: u8,
     contents: [u8; MAP_SIZE],
-    edge_positions: HashSet<(u8, u8)>,
+    edge_positions: EdgeHashSet,
 }
 
 impl fmt::Debug for Map {
@@ -59,7 +62,8 @@ impl fmt::Debug for Map {
             for col in 0..self.width {
                 let val = match (
                     self.get_val((col, row)),
-                    self.edge_positions.contains(&(col, row)),
+                    self.edge_positions
+                        .contains(&u16::from_le_bytes([col, row])),
                 ) {
                     (MAP_FILL, false) => MAP_FILL,
                     (MAP_EMPTY, true) => b'-',
@@ -79,12 +83,13 @@ impl fmt::Debug for Map {
 
 impl Map {
     pub fn new(width: u8, length: u8) -> Self {
-        let mut edge_positions = HashSet::new();
+        let mut edge_positions: EdgeHashSet =
+            HashSet::with_capacity_and_hasher(32, BuildHasherDefault::default());
         (0..8).for_each(|i| {
-            edge_positions.insert((i, 0));
+            edge_positions.insert(u16::from_le_bytes([i, 0]));
         });
         (0..3).for_each(|i| {
-            edge_positions.insert((0, i));
+            edge_positions.insert(u16::from_le_bytes([0, i]));
         });
         Self {
             width,
@@ -113,7 +118,10 @@ impl Map {
                     if self.get_val((x_i, y_i)) == MAP_FILL {
                         return 0;
                     }
-                    if self.edge_positions.contains(&(x_i, y_i)) {
+                    if self
+                        .edge_positions
+                        .contains(&u16::from_le_bytes([x_i, y_i]))
+                    {
                         edge_positions_covered_count += 1;
                     }
                 }
@@ -128,7 +136,7 @@ impl Map {
                 if present[i as usize][j as usize] == MAP_FILL {
                     let (x_i, y_i) = (x + i, y + j);
                     self.set_val((x_i, y_i), MAP_FILL);
-                    self.edge_positions.remove(&(x_i, y_i));
+                    self.edge_positions.remove(&u16::from_le_bytes([x_i, y_i]));
                 }
             }
         }
@@ -150,7 +158,7 @@ impl Map {
                     if present[i as usize][j as usize] == MAP_FILL
                         && self.get_val((x_i, y_i)) != MAP_FILL
                     {
-                        self.edge_positions.insert((x_i, y_i));
+                        self.edge_positions.insert(u16::from_le_bytes([x_i, y_i]));
                     }
                 }
             }
@@ -164,7 +172,9 @@ impl Map {
         let mut best_present: Present = Default::default();
         let mut best_present_i: Option<usize> = None;
         let mut best_present_edge_coverage: u8 = 0;
-        self.edge_positions.iter().for_each(|&(x, y)| {
+        self.edge_positions.iter().for_each(|&xy| {
+            let xy = xy.to_le_bytes();
+            let (x, y) = (xy[0], xy[1]);
             if x + 2 >= self.width || y + 2 >= self.length {
                 return;
             }
