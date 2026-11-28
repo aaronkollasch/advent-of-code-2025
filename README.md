@@ -8,7 +8,25 @@ https://timvisee.com/blog/solving-aoc-2020-in-under-a-second/.
 
 ## Timings
 
-Timing code modified from https://github.com/timvisee/advent-of-code-2022
+| Day | Part A    | Part B    |
+|-----|----------:|----------:|
+| 1   | 17.56 µs  | 26.83 μs  |
+| 2   | 566.4 ns  | 1.309 μs  |
+| 3   | 21.72 μs  | 57.78 μs  |
+| 4   | 95.53 μs  | 303.1 μs  |
+| 5   | 86.67 μs  | 9.139 μs  |
+| 6   | 20.11 μs  | 19.28 µs  |
+| 7   | 12.19 μs  | 16.23 μs  |
+| 8   | 777.2 μs  | 818.3 μs  |
+| 9   | 10.97 μs  | 99.72 μs  |
+| 10  | 652.7 µs  | 2.634 ms  |
+| 11  | 43.98 μs  | 487.2 µs  |
+| 12  | 27.79 μs  |           |
+
+Total runtime: 5.69 ms
+
+Benchmarked using Criterion.rs, on an M1 Pro.
+Other timing code modified from https://github.com/timvisee/advent-of-code-2022
 
 ## How to Run
 
