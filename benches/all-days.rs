@@ -26,11 +26,11 @@ fn criterion_benchmark(c: &mut Criterion) {
     group.bench_function("day10b", |b| b.iter(|| day10b::get_result(include_bytes!("../inputs/day10.txt"))));
     group.bench_function("day11a", |b| b.iter(|| day11a::get_result(include_bytes!("../inputs/day11.txt"))));
     group.bench_function("day11b", |b| b.iter(|| day11b::get_result(include_bytes!("../inputs/day11.txt"))));
-    group.finish();
-    let mut group = c.benchmark_group("day12");
-    group.sample_size(10);
     group.bench_function("day12a", |b| b.iter(|| day12a::get_result(include_bytes!("../inputs/day12.txt"))));
     group.finish();
+    // let mut group = c.benchmark_group("slow-days");
+    // group.sample_size(10);
+    // group.finish();
 }
 
 criterion_group!(benches, criterion_benchmark);
