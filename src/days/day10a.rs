@@ -5,7 +5,7 @@ type State = u16;
 
 fn factorize_target(target: State, buttons: Vec<State>) -> usize {
     for comb_depth in 1..=buttons.len() {
-        if let Some(_m) = buttons.iter().combinations(comb_depth).find(|comb| {
+        if buttons.iter().combinations(comb_depth).any(|comb| {
             let mut comb_result = target;
             comb.iter().for_each(|&b| comb_result ^= b);
             #[cfg(debug_assertions)]
